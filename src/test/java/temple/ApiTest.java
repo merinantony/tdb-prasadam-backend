@@ -23,6 +23,15 @@ class ApiTest {
         return new Api.Order("Anu","9876543210","Pamba",date,List.of(lines));
     }
 
+    @Test void malformedOrder() {
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        var body = new org.springframework.http.HttpEntity<>("{", headers);
+        var response = http.postForEntity(base+"orders",body,Map.class);
+        assertEquals(400,response.getStatusCode().value());
+        assertEquals(Set.of("error"),response.getBody().keySet());
+    }
+
     @Test void pricesAndAvailability() {
         int a=item("Aravana",10000,true), b=item("Appam",5000,true);
         var result=http.postForObject(base+"orders",order(new Api.Line(a,2),new Api.Line(b,1)),Map.class);

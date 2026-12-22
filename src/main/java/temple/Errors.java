@@ -11,6 +11,8 @@ import org.springframework.web.server.ResponseStatusException;
 class Errors {
     @ExceptionHandler(Exception.class)
     ResponseEntity<?> handle(Exception ex) {
+        if (ex instanceof org.springframework.http.converter.HttpMessageNotReadableException)
+            return ResponseEntity.badRequest().body(Map.of("error","Malformed JSON or invalid field type"));
         int code = ex instanceof ErrorResponse e ? e.getStatusCode().value() : 500;
         String message = code == 500 ? "Internal error" : "Invalid request";
         if (ex instanceof ResponseStatusException e) message = e.getReason();
