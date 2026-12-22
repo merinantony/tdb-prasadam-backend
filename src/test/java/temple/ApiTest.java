@@ -245,4 +245,52 @@ class ApiTest {
         assertEquals(200,http.postForEntity("/profile",profile,Map.class).getStatusCode().value());
         assertEquals(409,http.postForEntity("/profile",profile,Map.class).getStatusCode().value());
     }
+    @Test void tenPerSlot() throws Exception {
+        int id=item("Rice",100,true);
+        var pool=Executors.newFixedThreadPool(20);
+        var gate=new CyclicBarrier(20);
+        try {
+            List<Future<Integer>> results=new ArrayList<>();
+            for(int i=0;i<20;i++)results.add(pool.submit(()->{
+                gate.await(10,TimeUnit.SECONDS);
+                return http.postForEntity(base+"orders",new Api.Order("Test","9999999999","A",date,
+                    List.of(new Api.Line(id,1)),"09:00","COUNTER"),Map.class).getStatusCode().value();
+            }));
+            int accepted=0;
+            for(var future:results){
+                int status=future.get(30,TimeUnit.SECONDS);
+                if(status==200)accepted++;
+                else assertEquals(409,status);
+            }
+            assertEquals(10,accepted);
+            var slots=(Map<?,?>)http.getForObject(base+"slots?date="+date,Map.class).get("slots");
+            assertEquals(0,slots.get("09:00"));
+            assertEquals(10,slots.get("09:30"));
+            var rows=http.getForObject(base+"orders",Map[].class);
+            assertEquals(10,Arrays.stream(rows).map(r->r.get("token")).distinct().count());
+            http.postForObject(base+"orders/"+rows[0].get("id")+"/cancel",null,Map.class);
+            assertEquals(1,((Map<?,?>)http.getForObject(base+"slots?date="+date,Map.class).get("slots")).get("09:00"));
+        }finally{pool.shutdownNow();}
+    }
+
+    @Test void ledgerScope(){
+        String other=base.split("/")[2];
+        register();
+        assertEquals(403,http.getForEntity("/management?temple="+other,Map.class).getStatusCode().value());
+        var r=http.getForObject("/management",Map.class);
+        for(var name:(List<?>)r.get("ledgers"))
+            assertEquals(200,http.getForEntity("/management/"+name,Object.class).getStatusCode().value(),name.toString());
+    }
+
+    @Test void collectionIsSingleUse(){
+        int id=item("Rice",100,true);
+        var o=http.postForObject(base+"orders",order(new Api.Line(id,1)),Map.class);
+        db.update("update orders set collection_date=? where id=?",LocalDate.now(Api.IST),o.get("id"));
+        String path=base+"tokens/"+o.get("token")+"/";
+        String suffix="?order="+o.get("id");
+        assertEquals(409,http.postForEntity(path+"collect"+suffix,null,Map.class).getStatusCode().value());
+        assertEquals(200,http.postForEntity(path+"pay"+suffix,null,Map.class).getStatusCode().value());
+        assertEquals(200,http.postForEntity(path+"collect"+suffix,null,Map.class).getStatusCode().value());
+        assertEquals(409,http.postForEntity(path+"collect"+suffix,null,Map.class).getStatusCode().value());
+    }
 }

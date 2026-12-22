@@ -386,3 +386,82 @@ button:disabled {
     font-size: 43px;
   }
 }
+.chart {
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  margin: 22px auto;
+}
+.chart b {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fffefa;
+  width: 105px;
+  height: 105px;
+  font: 32px Georgia;
+}
+.pie b {
+  visibility: hidden;
+}
+.panel i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  margin-right: 9px;
+}
+.scroll {
+  overflow: auto;
+  max-height: 65vh;
+  margin: 14px 0;
+  background: #fffefa;
+  border-radius: 14px;
+  border: 1px solid #deded7;
+}
+table {
+  border-collapse: collapse;
+  font-size: 14px;
+  width: 100%;
+  text-align: left;
+}
+td,
+th {
+  padding: 14px;
+  white-space: nowrap;
+  border-bottom: 1px solid #eee;
+}
+th {
+  text-transform: capitalize;
+  background: #174b3e;
+  color: white;
+  position: sticky;
+  top: 0;
+}
+#scope,
+#ledger,
+#choose select {
+  width: min(100%, 460px);
+}
+#choose select {
+  color: #174b3e;
+}
+.pass {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+}
+.pass small {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+dialog {
+  max-height: 90vh;
+  overflow: auto;
+}
+aside {
+  width: max-content;
+  max-width: 94vw;
+}

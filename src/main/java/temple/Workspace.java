@@ -130,10 +130,18 @@ class Workspace implements WebMvcConfigurer {
                 if (!pattern.startsWith("/temples/")) return true;
                 var vars=(Map<?,?>)req.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
                 long id=Long.parseLong(vars.get("temple").toString());
-                if (pattern.endsWith("/items") && method.equals("GET")
-                        || pattern.endsWith("/orders") && method.equals("POST")) {
+                Object identity=current(req);
+                if (method.equals("GET") && (pattern.endsWith("/items") || pattern.endsWith("/slots"))) {
                     publicTemple(id);
                     return true;
+                }
+                if(identity instanceof Portal.User u){
+                    if(u.role().equals("DEVOTEE") && method.equals("POST") && pattern.endsWith("/orders")){
+                        publicTemple(id);
+                        return true;
+                    }
+                    if(u.role().equals("STAFF") && Objects.equals(u.id(),id)
+                            && (pattern.contains("/items") || pattern.contains("/orders") || pattern.contains("/tokens")))return true;
                 }
                 if (!(current(req) instanceof Account a) || a.id!=id)
                     throw new ResponseStatusException(FORBIDDEN,"Sign in to this temple");

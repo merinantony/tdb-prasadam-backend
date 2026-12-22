@@ -30,7 +30,11 @@ async function api(url, body, method = body ? "POST" : "GET") {
   });
   const data = await res.text();
   const value = data ? JSON.parse(data) : {};
-  if (!res.ok) throw Error(value.error || "Request failed");
+  if (!res.ok) {
+    if (value.error?.startsWith("Slot full") && $("#slotHelp"))
+      loadSlots().catch(message);
+    throw Error(value.error || "Request failed");
+  }
   return value;
 }
 function message(error) {
@@ -49,7 +53,7 @@ function field(label, name, type = "text", attrs = "") {
 }
 function landing() {
   nav.innerHTML =
-    '<button class="plain" data-do="login">Sign in</button><button class="primary" data-do="join">Get started</button>';
+    '<button class="plain" data-do="login">Sign in</button><button class="primary" data-do="signup">Create account</button>';
   main.innerHTML = `<section class="hero"><div><span class="eyebrow">✦ &nbsp; Temple pre-orders</span>
  <h1>Prasadam for<br><em>your pilgrimage.</em></h1>
  <p>Choose a temple, select your offerings and plan your counter pickup.</p>
@@ -69,7 +73,7 @@ function picker() {
     id,
     name: name + " · Preview",
   }));
-  options.push(...directory);
+  options.unshift(...directory.slice().sort((a,b)=>Number(b.name.toLowerCase()==="sabarimala")-Number(a.name.toLowerCase()==="sabarimala")));
   if (shopId && !options.some((x) => String(x.id) === shopId))
     options.push(account);
   return `<label class="picker">Choose temple<select id="temple">${options.map((o) => `<option value="${o.id}" ${String(o.id) === (shopId || "demo") ? "selected" : ""}>${esc(o.name)}${o.locality ? " · " + esc(o.locality) : ""}</option>`).join("")}</select></label>`;
@@ -94,6 +98,15 @@ ${join ? field("Staff full name", "staffName", "text", 'required maxlength="100"
   );
 }
 async function start() {
+  viewer = await api("/session");
+  if (viewer.role === "SUPER") return management();
+  if (!shopId && viewer.role === "DEVOTEE") return pilgrim();
+  if (shopId && !previews.has(shopId) && !viewer.role && !viewer.id) {
+    directory = await api("/public");
+    landing();
+    return access();
+  }
+
   if (shopId) {
     directory = await api("/public");
     const demo = previews.has(shopId);
@@ -114,14 +127,13 @@ async function start() {
       : "<small>Devotee pre-order</small>";
     return shop(demo);
   }
-  account = await api("/session");
+  account = viewer;
   if (!account.id) {
     directory = await api("/public");
-    return landing();
+    landing(); $("#temple").dispatchEvent(new Event("change",{bubbles:true}));return;
   }
   base = "/temples/" + account.id;
-  nav.innerHTML =
-    '<a class="btn" href="/ops.html">Operations</a><button data-do="share">Share order link</button><button data-do="logout" class="plain">Sign out</button>';
+  portalNav();
   await dashboard();
   if (new URLSearchParams(location.search).has("addTemple")) auth(true, true);
 }
@@ -130,16 +142,20 @@ function title(sub) {
 }
 async function dashboard() {
   main.innerHTML =
-    (!account.staffName
+    (!viewer.role && !account.staffName
       ? '<button data-do="profile">Complete staff details</button>'
       : "") +
-    title("Temple workspace") +
-    `<p>${esc(account.staffName || "Primary staff")} · ${esc(account.locality || "Locality pending")} · ID ${account.id}</p>` +
-    `<nav class="tabs">${["Orders", "Offerings", "Collections"].map((x) => `<button data-do="tab" data-id="${x}" class="plain ${tab === x ? "selected" : ""}">${x}</button>`).join("")}</nav><section id="content">Loading…</section>`;
+    title(
+      viewer.role === "STAFF"
+        ? "Staff · " + esc(viewer.templeName)
+        : "Temple workspace",
+    ) +
+    `<p>${esc(account.staffName || account.name)} · ${esc(account.locality || account.templeName || "Locality pending")} · ID ${account.id}</p>` +
+    `<nav class="tabs">${(viewer.role === "STAFF" ? ["Orders", "Offerings"] : ["Orders", "Offerings", "Collections"]).map((x) => `<button data-do="tab" data-id="${x}" class="plain ${tab === x ? "selected" : ""}">${x}</button>`).join("")}</nav><section id="content">Loading…</section>`;
   const content = $("#content");
   if (tab === "Offerings") {
     items = await api(base + "/items");
-    content.innerHTML = `<div class="row"><h2>Offerings</h2><button class="primary" data-do="edit">+ Add offering</button></div><div class="grid">${items.map((i) => `<div class="panel"><span class="tag ${i.active ? "" : "muted"}">${i.active ? "Active" : "Inactive"}</span><h3>${esc(i.name)}</h3><p>${money(i.price_paise)} · ${i.daily_limit ?? "Unlimited"} per day</p><button data-do="edit" data-id="${i.id}">Edit</button></div>`).join("") || "<p>Add your first offering to open pre-orders.</p>"}</div>`;
+    content.innerHTML = `<div class="row"><h2>Offerings</h2><button class="primary" data-do="edit">+ Add offering</button></div><div class="grid">${items.map((i) => `<div class="panel"><span class="tag ${i.active ? "" : "muted"}">${i.active ? "Active" : "Inactive"}</span><h3>${esc(i.name)}</h3><p>${money(i.price_paise)} · ${i.daily_limit ?? "Unlimited"} per day</p><button data-do="edit" data-id="${i.id}">Edit</button> <button class="warn" data-do="delete" data-id="${i.id}">Delete</button></div>`).join("") || "<p>Add your first offering to open pre-orders.</p>"}</div>`;
   } else if (tab === "Collections") {
     const r = await api(base + "/collection?date=" + day);
     items = await api(base + "/items");
@@ -173,9 +189,21 @@ function shop(demo) {
  ${field("Phone number", "phone", "tel", 'pattern="[0-9]{10}" placeholder="10 digits" required')}
  ${field("Collection date", "collectionDate", "date", `required min="${today()}" value="${today()}"`)}
  ${field("Counter", "counter", "text", 'required maxlength="100" placeholder="e.g. Pamba"')}
+ ${demo ? "" : '<label>Pickup slot<select name="pickup" required></select></label><small id="slotHelp"></small><label>Payment<select name="payment" required></select></label>'}
  <div class="row line"><b>Total</b><b id="total">${money(0)}</b></div>
- <small>${demo ? "Preview only. Use sample details." : "Payment is arranged separately with the temple."}</small>
+ <small>${demo ? "Preview only. Use sample details." : "One booking admits one person."}</small>
  <button class="primary wide">${demo ? "Preview confirmation" : "Place order"}</button></form></div>`;
+  if (!demo) {
+    if (viewer.role === "DEVOTEE") {
+      for (const key of ["name", "phone"]) {
+        const input = $("#order [name=" + key + "]");
+        input.value = viewer[key];
+        input.readOnly = true;
+      }
+      nav.innerHTML = '<a class="btn" href="/">My bookings</a>' + logout;
+    }
+    loadSlots().catch(message);
+  }
 }
 function edit(id) {
   const i = items.find((x) => x.id == id);
@@ -199,8 +227,55 @@ async function action(op, id) {
         `<form id="profile"><p>${esc(account.name)}</p>${field("Staff full name", "staffName", "text", "required maxlength=100")}${field("Locality and district", "locality", "text", "required maxlength=100")}<button class="primary wide">Save</button></form>`,
       );
     case "join":
+      return auth(true);
     case "login":
-      return auth(op === "join");
+      return access();
+    case "signup":
+      return access(true);
+    case "staff":
+      return access(false, true);
+    case "manage":
+      return management();
+    case "upi":
+      return popup(
+        "Temple UPI",
+        '<form id="upi">' +
+          field("Verified payee UPI ID", "upi", "text", "required") +
+          '<button class="primary wide">Save</button></form>',
+      );
+    case "verify":
+      return checkToken();
+    case "pay":
+    case "collect": {
+      const [token, order] = id.split("/");
+      if (
+        !confirm(
+          op === "pay"
+            ? "Have you verified receipt of the full amount?"
+            : "Hand over this order now?",
+        )
+      )
+        return;
+      await api(base + "/tokens/" + token + "/" + op + "?order=" + order, {});
+      return verify(token);
+    }
+    case "back":
+    case "forward":
+      ledgerPage += op === "back" ? -1 : 1;
+      return ledger();
+    case "listing": {
+      const [t, v] = id.split("/");
+      await api("/management/listing/" + t + "?listed=" + v, {});
+      return management();
+    }
+    case "ticket":
+      return ticket(tickets.find((x) => x.id === id));
+    case "delete":
+      if (confirm("Remove this offering from the catalog?")) {
+        await api(base + "/items/" + id, null, "DELETE");
+        await dashboard();
+      }
+      return;
     case "logout":
       sessionStorage.removeItem("field");
       await api("/session", null, "DELETE");
@@ -257,6 +332,25 @@ async function action(op, id) {
 }
 async function submit(form) {
   const data = Object.fromEntries(new FormData(form));
+  if (form.id === "choose") return location.assign("/?temple=" + data.templeId);
+  if (form.id === "verify") return verify(data.code);
+  if (form.id === "reference") {
+    await api("/bookings/" + form.dataset.id + "/reference", data);
+    return location.assign("/");
+  }
+  if (form.id === "upi" || form.id === "newStaff") {
+    await api(base + (form.id === "upi" ? "/payee" : "/staff"), data);
+    modal.close();
+    ledgerName = "Staff";
+    ledgerPage = 1;
+    return management();
+  }
+  if (["signin", "signup"].includes(form.id)) {
+    if (data.role === "ADMIN")
+      await api("/session", { email: data.email, password: data.password });
+    else await api(form.id === "signup" ? "/devotees" : "/access", data);
+    return location.reload();
+  }
   if (form.id === "profile") {
     await api("/profile", data);
     location.assign("/");
@@ -308,9 +402,14 @@ async function submit(form) {
           ),
         }
       : await api(base + "/orders", data);
+    if (!demo && viewer.role === "DEVOTEE") {
+      cart = {};
+      shop(false);
+      return ticket(order);
+    }
     popup(
       demo ? "Sample confirmation" : "Order confirmed",
-      `<p>Save this reference for pickup.</p><b>${order.id}</b><p>${esc(data.counter)} · ${data.collectionDate}</p><h3>${money(order.total_paise)}</h3><button data-do="close" class="primary wide">Done</button>`,
+      `<p>Token #${order.token || "Preview"} · ${order.pickup || ""}</p><b>${order.id}</b><p>${esc(data.counter)} · ${data.collectionDate}</p><h3>${money(order.total_paise)}</h3><button data-do="close" class="primary wide">Done</button>`,
     );
     cart = {};
     shop(demo);
@@ -331,6 +430,18 @@ document.onsubmit = (e) => {
     });
 };
 document.onchange = (e) => {
+  if (e.target.id === "ledger") {
+    ledgerName = e.target.value;
+    ledgerPage = 1;
+    return ledger().catch(message);
+  }
+  if (e.target.id === "scope") {
+    filterTemple = e.target.value;
+    ledgerPage = 1;
+    return management().catch(message);
+  }
+  if (e.target.name === "collectionDate" && $("[name=pickup]"))
+    return loadSlots().catch(message);
   if (e.target.id === "temple") {
     const id = e.target.value;
     const link = "/?temple=" + encodeURIComponent(id);

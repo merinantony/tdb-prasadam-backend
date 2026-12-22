@@ -244,7 +244,7 @@ class Operations {
     }
 
     String advance(long t,UUID order,Map<String,String> m){
-        var status=db.queryForList("select status from orders where temple=? and id=? for update",String.class,t,order);
+        var status=db.queryForList("select status from orders where temple=? and id=? and collected is null for update",String.class,t,order);
         require(status.equals(List.of("CONFIRMED")),"Confirmed order required");
         String next=choice(m,"stage","BOOKED","PACKED","DISPATCHED","DELIVERED");
         if(next.equals("BOOKED"))db.update("insert into parcels values(?,?,?,null)",order,t,next);
