@@ -29,6 +29,6 @@ Use its returned ID and a current or future collection date.
 {"name":"Anu","phone":"9876543210","counter":"Pamba","collectionDate":"2030-01-01","lines":[{"itemId":1,"quantity":2}]}
 ```
 
-The result includes total_paise of 20000. A limit conflict returns HTTP 409 and rolls back the entire order. The daily report uses payment placement time, so a future pickup appears in today's report.
+The result includes total_paise of 20000. A limit conflict returns HTTP 409 and rolls back the entire order. The daily report uses order placement time, so a future pickup appears in today's report.
 
 See PR1.md through PR4.md for assumptions and trade-offs. The initial Python scaffold was replaced before feature work to follow the Java requirement.
