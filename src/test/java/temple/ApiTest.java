@@ -41,4 +41,18 @@ class ApiTest {
         assertEquals(400,bad.getStatusCode().value());
         assertTrue(bad.getBody().containsKey("error"));
     }
+
+    @Test void searchPages() {
+        var request=order(new Api.Line(item("Rice",101,true),1));
+        Set<Object> expected=new HashSet<>();
+        for(int i=0;i<4;i++)
+            expected.add(http.postForObject(base+"orders",request,Map.class).get("id"));
+        http.postForObject(base+"orders",new Api.Order("Sam","1111111111","East",date,request.lines()),Map.class);
+        for(int page=1;page<=2;page++) {
+            var rows=http.getForObject(base+"orders?phone=9876543210&status=CONFIRMED&collectionDate="+date+"&size=2&page="+page,Map[].class);
+            assertEquals(2,rows.length);
+            for(var row:rows) assertTrue(expected.remove(row.get("id")));
+        }
+        assertTrue(expected.isEmpty());
+    }
 }
