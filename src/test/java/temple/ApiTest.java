@@ -13,7 +13,28 @@ import static org.junit.jupiter.api.Assertions.*;
     properties="spring.datasource.url=jdbc:h2:mem:test;DATABASE_TO_LOWER=TRUE")
 class ApiTest {
     @Autowired TestRestTemplate http;
-    String base = "/temples/"+new Random().nextInt(100000000)+"/";
+    String base;
+    @org.junit.jupiter.api.BeforeEach void register() {
+        http.getRestTemplate().setInterceptors(List.of((request,body,next)->{
+            request.getHeaders().set("X-Prasadam","1");
+            return next.execute(request,body);
+        }));
+        var response=http.postForEntity("/session",Map.of("name","Test","email",UUID.randomUUID()+"@example.com","password","sample-password"),Map.class);
+        base="/temples/"+response.getBody().get("id")+"/";
+        String cookie=response.getHeaders().getFirst("Set-Cookie").split(";")[0];
+        http.getRestTemplate().setInterceptors(List.of((request,body,next)->{
+            request.getHeaders().set("Cookie",cookie);
+            request.getHeaders().set("X-Prasadam","1");
+            return next.execute(request,body);
+        }));
+    }
+
+    @Test void isolated() {
+        String other=base;
+        register();
+        assertEquals(403,http.getForEntity(other+"orders",Map.class).getStatusCode().value());
+        assertEquals(200,http.getForEntity(other+"items",List.class).getStatusCode().value());
+    }
     LocalDate date = LocalDate.now(Api.IST).plusDays(1);
 
     int item(String name, int price, boolean active) {
@@ -125,3 +146,4 @@ class ApiTest {
         }
     }
 }
+
