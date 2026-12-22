@@ -115,4 +115,13 @@ class ApiTest {
         assertEquals(771,rows.stream().mapToInt(r->(int)((Map<?,?>)r).get("total_paise")).sum());
         assertEquals(0,http.getForObject(base+"collection?date=2026-01-01",Map.class).get("total_paise"));
     }
+
+    @Test void searchIndexes() {
+        for (String filter : List.of("phone='9876543210'", "status='CONFIRMED'",
+                "collection_date=date '2030-01-01'")) {
+            String plan=db.queryForObject("explain select * from orders where temple=1 and "+
+                    filter+" order by placed_at,id limit 20",String.class);
+            assertTrue(plan.toLowerCase(Locale.ROOT).contains("orders_search_"),plan);
+        }
+    }
 }
