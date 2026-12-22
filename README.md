@@ -3,7 +3,11 @@ Java 17, Spring Boot 3.5 and embedded H2. Run `mvn test` and `mvn spring-boot:ru
 
 ## Local use
 
-Use JDK 17 and Maven 3.9. The server listens on port 8080 and creates prasadam.mv.db in the working directory. Tests use a separate in-memory H2 database. No external database is required. This demo assumes trusted clients and prepaid orders. Do not expose real personal data without authentication and access controls.
+Use JDK 17 and Maven 3.9. The server listens on port 8080 and creates prasadam.mv.db in the working directory. Tests use a separate in-memory H2 database. No external database is required. Visit http://localhost:8080 and choose Register your temple. Add offerings, then share the ordering link. The preview uses sample data and never submits orders.
+
+Each new temple has one staff account. POST /session with email, password (10 to 128 characters) and name to register. Omit name to sign in. Keep the session cookie and send X-Prasadam: 1 on all writes. Use the returned temple ID. Only item listing and order placement are public under the temple routes. DELETE /session signs out. Existing pre-workspace records need manual ownership assignment before use.
+
+This local MVP assumes payment is handled externally. It does not verify payment or bill temples. Before public deployment plan HTTPS, email verification, account recovery, abuse controls, backups and staff permissions. H2 file storage is intended for one app instance.
 
 All routes below start with /temples/1. Replace 1 with the temple ID. Send application/json. Money is integer paise. Errors use {"error":"message"}.
 
