@@ -56,6 +56,7 @@ class Api {
                 id,temple,o.name,o.phone,o.counter,o.collectionDate,now.toOffsetDateTime());
         long total = 0;
         Set<Long> seen = new HashSet<>();
+        // Lock in a consistent order so overlapping carts cannot form a lock cycle.
         for (Line line : o.lines.stream().sorted(Comparator.comparingLong(Line::itemId)).toList()) {
             if (!seen.add(line.itemId))
                 throw new ResponseStatusException(BAD_REQUEST,"Duplicate item");
