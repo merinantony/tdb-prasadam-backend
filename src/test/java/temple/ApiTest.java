@@ -1,0 +1,44 @@
+package temple;
+
+import java.time.LocalDate;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties="spring.datasource.url=jdbc:h2:mem:test;DATABASE_TO_LOWER=TRUE")
+class ApiTest {
+    @Autowired TestRestTemplate http;
+    String base = "/temples/"+new Random().nextInt(100000000)+"/";
+    LocalDate date = LocalDate.now(Api.IST).plusDays(1);
+
+    int item(String name, int price, boolean active) {
+        return (int)http.postForObject(base+"items",new Api.Item(name,price,active),Map.class).get("id");
+    }
+
+    Api.Order order(Api.Line... lines) {
+        return new Api.Order("Anu","9876543210","Pamba",date,List.of(lines));
+    }
+
+    @Test void malformedOrder() {
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        var body = new org.springframework.http.HttpEntity<>("{", headers);
+        var response = http.postForEntity(base+"orders",body,Map.class);
+        assertEquals(400,response.getStatusCode().value());
+        assertEquals(Set.of("error"),response.getBody().keySet());
+    }
+
+    @Test void pricesAndAvailability() {
+        int a=item("Aravana",10000,true), b=item("Appam",5000,true);
+        var result=http.postForObject(base+"orders",order(new Api.Line(a,2),new Api.Line(b,1)),Map.class);
+        assertEquals(25000,result.get("total_paise"));
+        assertEquals(result,http.getForObject(base+"orders/"+result.get("id"),Map.class));
+        var bad=http.postForEntity(base+"orders",order(new Api.Line(item("Closed",100,false),1)),Map.class);
+        assertEquals(400,bad.getStatusCode().value());
+        assertTrue(bad.getBody().containsKey("error"));
+    }
+}
