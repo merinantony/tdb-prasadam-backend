@@ -102,6 +102,8 @@ class Api {
             args.add(status.name());
         }
         if (phone != null) {
+            if (!phone.matches("[0-9]{10}"))
+                throw new ResponseStatusException(BAD_REQUEST,"Phone must contain ten digits");
             sql += " and phone=?";
             args.add(phone);
         }
