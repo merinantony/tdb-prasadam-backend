@@ -87,4 +87,3 @@ class Workspace implements WebMvcConfigurer {
         });
     }
 }
-

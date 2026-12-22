@@ -36,4 +36,3 @@ Use its returned ID and a current or future collection date.
 The result includes total_paise of 20000. A limit conflict returns HTTP 409 and rolls back the entire order. The daily report uses order placement time, so a future pickup appears in today's report.
 
 See PR1.md through PR4.md for assumptions and trade-offs. The initial Python scaffold was replaced before feature work to follow the Java requirement.
-
