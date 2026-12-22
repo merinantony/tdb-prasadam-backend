@@ -1,0 +1,73 @@
+﻿#work {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+}
+#records {
+  margin-top: 32px;
+}
+#notice {
+  position: sticky;
+  top: 0;
+  background: #fcfaf4;
+  color: #925015;
+  z-index: 2;
+}
+summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 12px 0;
+}
+details + details {
+  border-top: 1px solid #ddd;
+}
+.entry {
+  border-bottom: 1px solid #ddd;
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+.entry a {
+  text-decoration: underline;
+}
+.entry img {
+  display: block;
+  max-width: 100%;
+}
+input[type="checkbox"] {
+  width: auto;
+}
+label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+.Green,
+.Resolved {
+  background: #d3ecd8;
+}
+.Red,
+.urgent {
+  background: #ffdacf;
+}
+.Amber,
+.watch {
+  background: #ffedba;
+}
+#tabs {
+  overflow: auto;
+  flex-wrap: nowrap;
+}
+#tabs button {
+  white-space: nowrap;
+}
+#work section {
+  min-width: 0;
+}
+#work .tag {
+  font-size: 15px;
+}
+@media (max-width: 800px) {
+  #work {
+    grid-template-columns: 100%;
+  }
+}

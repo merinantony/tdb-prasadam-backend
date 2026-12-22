@@ -112,7 +112,7 @@ async function start() {
   }
   base = "/temples/" + account.id;
   nav.innerHTML =
-    '<button data-do="share">Share order link</button><button data-do="logout" class="plain">Sign out</button>';
+    '<a class="btn" href="/ops.html">Operations</a><button data-do="share">Share order link</button><button data-do="logout" class="plain">Sign out</button>';
   await dashboard();
 }
 function title(sub) {
@@ -183,6 +183,7 @@ async function action(op, id) {
     case "login":
       return auth(op === "join");
     case "logout":
+      sessionStorage.removeItem("field");
       await api("/session", null, "DELETE");
       return location.assign("/");
     case "share": {

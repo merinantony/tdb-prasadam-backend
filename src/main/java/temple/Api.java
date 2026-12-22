@@ -125,6 +125,10 @@ class Api {
     @Transactional
     @PostMapping("/orders/{id}/cancel")
     Map<String,Object> cancel(@PathVariable long temple, @PathVariable UUID id) {
+        db.queryForList("select id from orders where temple=? and id=? for update",temple,id);
+        if(db.queryForObject("select count(*) from parcels where temple=? and order_id=? and stage in ('DISPATCHED','DELIVERED')",Integer.class,temple,id)>0)
+            throw new ResponseStatusException(CONFLICT,"Parcel already dispatched");
+        db.update("update parcels set stage='CANCELLED' where temple=? and order_id=?",temple,id);
         db.update("update orders set status='CANCELLED' where temple=? and id=?",temple,id);
         return get(temple,id);
     }

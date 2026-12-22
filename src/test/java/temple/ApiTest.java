@@ -145,4 +145,84 @@ class ApiTest {
             assertTrue(plan.toLowerCase(Locale.ROOT).contains("orders_search_"),plan);
         }
     }
+
+    Map op(String kind,int status,String... args){
+        var fields=new HashMap<String,String>();
+        fields.put("ticket",UUID.randomUUID().toString());
+        for(int i=0;i<args.length;i+=2) fields.put(args[i],args[i+1]);
+        var result=http.postForEntity(base+"ops/"+kind,fields,Map.class);
+        assertEquals(status,result.getStatusCode().value(),String.valueOf(result.getBody()));
+        return result.getBody();
+    }
+
+    List<Map<String,Object>> rows(String key){
+        return (List<Map<String,Object>>)http.getForObject(base+"ops",Map.class).get(key);
+    }
+
+    @Test void dispatch(){
+        var o=http.postForObject(base+"orders",order(new Api.Line(item("Appam",101,true),1)),Map.class);
+        String id=(String)o.get("id");
+        op("POST",200,"order",id,"stage","BOOKED");
+        op("POST",400,"order",id,"stage","DISPATCHED","tracking","AA001");
+        op("POST",200,"order",id,"stage","PACKED");
+        op("POST",400,"order",id,"stage","DISPATCHED");
+        op("POST",200,"order",id,"stage","DISPATCHED","tracking","AA001");
+        op("POST",400,"order",id,"stage","DISPATCHED","tracking","AA001");
+        assertEquals(409,http.postForEntity(base+"orders/"+id+"/cancel",null,Map.class).getStatusCode().value());
+        op("POST",200,"order",id,"stage","DELIVERED");
+    }
+
+    @Test void stock(){
+        for(int i=0;i<3;i++)
+            op("LOT",200,"material","Rice","supplier","mill","grams","100","warehouse",i==2?"CHEMICAL":"FOOD",
+                "expiry",date.plusDays(i).toString());
+        op("ISSUE",400,"material","rice","batch","A","product","Appam","grams","1");
+        for(var row:rows("lots"))op("LAB",200,"lot",row.get("id").toString(),"quality","APPROVED");
+        op("ISSUE",400,"material","rice","batch","A","product","Appam","grams","201");
+        assertTrue(rows("issues").isEmpty());
+        op("ISSUE",200,"material","rice","batch","A","product","Appam","grams","150");
+        assertEquals(List.of(0,50,100),rows("lots").stream().map(r->r.get("remaining")).toList());
+        op("DEMAND",200,"material","rice","date",date.minusDays(2).toString(),"visitors","10","used","100");
+        op("DEMAND",200,"material","rice","date",date.toString(),"visitors","20");
+        assertEquals(220,((Number)rows("forecast").get(0).get("needed")).intValue());
+    }
+
+    @Test void rateCard(){
+        var vendor=op("VENDOR",200,"zone","Pamba","name","Test","licence","123");
+        String id=vendor.get("ticket").toString();
+        op("RATE",200,"zone","Pamba","sku","Meal","paise","5000","grams","300");
+        assertEquals("Unrated",http.getForObject("/stalls/"+id,Map.class).get("rating"));
+        var ticket=http.postForObject("/stalls/"+id,Map.of("sku","Meal","paise","6000","grams","200"),Map.class);
+        assertTrue(ticket.get("details").toString().contains("EXCEPTION"));
+        op("FOLLOWUP",200,"reference",ticket.get("ticket").toString(),"state","CLOSED","note","Test resolution");
+        op("BILL",400,"vendor",id,"sku","Meal","paise","5000","grams","300");
+        String first=base;
+        register();
+        assertEquals(403,http.getForEntity(first+"ops",Map.class).getStatusCode().value());
+        assertTrue(rows("log").isEmpty());
+    }
+
+    @Test void offlineRetry(){
+        String id=UUID.randomUUID().toString();
+        for(int i=0;i<2;i++)op("QUEUE",200,"ticket",id,"zone","P1","alert","Water low",
+            "observed",java.time.Instant.now().toString(),"officer","Test");
+        assertEquals(1,rows("log").size());
+        assertEquals(1,rows("zones").size());
+    }
+    @Test void delegatedAccess() {
+        var staff=http.getRestTemplate().getInterceptors().get(0);
+        String member=base.split("/")[2];
+        register();
+        var owner=http.getRestTemplate().getInterceptors().get(0);
+        String path=base.replace("/temples/","/field/")+"ops";
+        op("TEAM",200,"duty","VOLUNTEER","member",member);
+        http.getRestTemplate().setInterceptors(List.of(staff));
+        assertEquals(200,http.getForEntity(path,Map.class).getStatusCode().value());
+        assertEquals(403,http.getForEntity(base+"ops",Map.class).getStatusCode().value());
+        assertEquals(403,http.postForEntity(path+"/LAB",Map.of(),Map.class).getStatusCode().value());
+        http.getRestTemplate().setInterceptors(List.of(owner));
+        op("TEAM",200,"duty","REVOKE","member",member);
+        http.getRestTemplate().setInterceptors(List.of(staff));
+        assertEquals(403,http.getForEntity(path,Map.class).getStatusCode().value());
+    }
 }
