@@ -342,3 +342,47 @@ button:disabled {
     width: 30px;
   }
 }
+.hero img {
+  aspect-ratio: 736/1104;
+  max-height: 660px;
+  width: auto;
+  max-width: 100%;
+  justify-self: center;
+  border-radius: 190px 190px 24px 24px;
+  object-fit: contain;
+}
+.hero {
+  margin: 44px 0;
+  gap: 3%;
+}
+.hero h1 {
+  font-size: clamp(43px, 5vw, 68px);
+}
+.picker {
+  max-width: 510px;
+  margin-top: 28px;
+}
+.hero .picker {
+  max-width: none;
+}
+.food {
+  width: 100%;
+  height: clamp(190px, 24vw, 310px);
+  object-fit: cover;
+  object-position: 50% 51%;
+  border-radius: 14px;
+}
+@media (max-width: 760px) {
+  .hero {
+    gap: 24px;
+    margin-top: 28px;
+  }
+  .hero img {
+    max-height: 490px;
+    width: auto;
+    max-width: 94%;
+  }
+  .hero h1 {
+    font-size: 43px;
+  }
+}

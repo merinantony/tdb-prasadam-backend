@@ -50,51 +50,53 @@ function field(label, name, type = "text", attrs = "") {
 function landing() {
   nav.innerHTML =
     '<button class="plain" data-do="login">Sign in</button><button class="primary" data-do="join">Get started</button>';
-  const features = [
-    [
-      "M4 3h16v18H4zM7 8h10M7 12h10M7 16h6",
-      "Online pre-orders",
-      "Share a dedicated ordering page with devotees.",
-    ],
-    [
-      "M2 10h20q-2 10-10 10T2 10ZM7 7Q4 5 7 2M12 7Q9 5 12 2M17 7Q14 5 17 2",
-      "Daily preparation",
-      "Set quantity limits for every offering and pickup date.",
-    ],
-    [
-      "M3 3v18h18M8 17v-6M13 17V4M18 17V8",
-      "Daily collections",
-      "Reconcile sales down to the paisa, with cancellations excluded.",
-    ],
-  ];
-  main.innerHTML = `<section class="hero"><div><span class="eyebrow">✦ &nbsp; For temple boards</span>
- <h1>Prasadam orders,<br><em>made simple.</em></h1>
- <p>Take pre-orders, plan daily offerings and manage counter collections in one place.</p>
- <div class="actions"><button class="primary" data-do="join">Register your temple &nbsp; →</button><a class="btn" href="/?temple=demo">Preview ordering</a></div></div>
- <img src="/temple.svg" alt="Kerala temple by a pond at sunset"></section>
- <div class="grid">${features.map(([path, title, text]) => `<section class="panel feature"><svg viewBox="0 0 24 24"><path d="${path}"/></svg><h3>${title}</h3><p>${text}</p></section>`).join("")}</div>`;
+  main.innerHTML = `<section class="hero"><div><span class="eyebrow">✦ &nbsp; Temple pre-orders</span>
+ <h1>Prasadam for<br><em>your pilgrimage.</em></h1>
+ <p>Choose a temple, select your offerings and plan your counter pickup.</p>
+ ${picker()}
+ <a id="openShop" class="btn primary wide" href="/?temple=demo">Preview offerings &nbsp; →</a>
+ <small>Temple staff? <button class="plain" data-do="join">Register your temple</button></small></div>
+ <img src="/images/ayyappa-v1-736.webp" srcset="/images/ayyappa-v1-400.webp 400w, /images/ayyappa-v1-736.webp 736w" sizes="(max-width:760px) 88vw, 485px" fetchpriority="high" alt="Lord Ayyappa on the steps of Sabarimala"></section>`;
+}
+const previews = new Map([
+  ["demo", ["Sabarimala", ["Aravana", "Appam"], [10000, 5000]]],
+  ["guruvayur", ["Guruvayur", ["Palpayasam", "Appam"], [9000, 4000]]],
+  ["ambalappuzha", ["Ambalappuzha", ["Palpayasam"], [8000]]],
+]);
+let directory = [];
+function picker() {
+  const options = [...previews].map(([id, [name]]) => ({
+    id,
+    name: name + " · Preview",
+  }));
+  options.push(...directory);
+  if (shopId && !options.some((x) => String(x.id) === shopId))
+    options.push(account);
+  return `<label class="picker">Choose temple<select id="temple">${options.map((o) => `<option value="${o.id}" ${String(o.id) === (shopId || "demo") ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></label>`;
 }
 function auth(join) {
   popup(
     join ? "Register temple" : "Welcome back",
     `<form id="auth">${join ? field("Temple name", "name", "text", 'required maxlength="100"') : ""}
  ${field("Staff email", "email", "email", "required")}${field("Password · 10+ characters", "password", "password", 'required minlength="10" maxlength="128"')}
+ ${join ? '<label class="actions"><input type="checkbox" name="listed" style="width:auto"> List this temple in the public dropdown</label>' : ""}
  <button class="primary wide">${join ? "Create workspace" : "Sign in"}</button></form>
  <button class="plain wide" data-do="${join ? "login" : "join"}">${join ? "Already registered? Sign in" : "Register a new temple"}</button>`,
   );
 }
 async function start() {
   if (shopId) {
-    const demo = shopId === "demo";
+    directory = await api("/public");
+    const demo = previews.has(shopId);
     account = demo
-      ? { name: "Sree Dharma Temple" }
+      ? { name: previews.get(shopId)[0] }
       : await api("/public/" + encodeURIComponent(shopId));
     base = "/temples/" + account.id;
     items = demo
-      ? ["Aravana", "Appam", "Payasam"].map((name, i) => ({
+      ? previews.get(shopId)[1].map((name, i) => ({
           name,
           id: i + 1,
-          price_paise: [10000, 5000, 8000][i],
+          price_paise: previews.get(shopId)[2][i],
           active: true,
         }))
       : await api(base + "/items");
@@ -104,7 +106,10 @@ async function start() {
     return shop(demo);
   }
   account = await api("/session");
-  if (!account.id) return landing();
+  if (!account.id) {
+    directory = await api("/public");
+    return landing();
+  }
   base = "/temples/" + account.id;
   nav.innerHTML =
     '<button data-do="share">Share order link</button><button data-do="logout" class="plain">Sign out</button>';
@@ -138,8 +143,9 @@ async function dashboard() {
 }
 function shop(demo) {
   main.innerHTML =
-    title(demo ? "Ordering preview · Sample temple" : "Reserve prasadam") +
-    `<div class="shop"><section class="panel"><h2>Choose offerings</h2>${
+    picker() +
+    title(demo ? "Preview · Sample prices only" : "Reserve prasadam") +
+    `<div class="shop"><section class="panel">${shopId === "demo" ? '<img class="food" src="/images/prasadam-v1-736.webp" srcset="/images/prasadam-v1-400.webp 400w, /images/prasadam-v1-736.webp 736w" sizes="(max-width:760px) 85vw, 550px" alt="Aravana and Appam served on a banana leaf">' : ""}<h2>Choose offerings</h2>${
       items
         .filter((i) => i.active)
         .map(
@@ -232,6 +238,7 @@ async function action(op, id) {
 async function submit(form) {
   const data = Object.fromEntries(new FormData(form));
   if (form.id === "auth") {
+    data.listed = !!data.listed;
     await api("/session", data);
     location.assign("/");
   } else if (form.id === "item") {
@@ -257,7 +264,7 @@ async function submit(form) {
       .filter((i) => cart[i.id])
       .map((i) => ({ itemId: i.id, quantity: cart[i.id] }));
     if (!data.lines.length) throw Error("Choose at least one offering");
-    const demo = shopId === "demo";
+    const demo = previews.has(shopId);
     const order = demo
       ? {
           id: "Sample only",
@@ -290,6 +297,16 @@ document.onsubmit = (e) => {
     });
 };
 document.onchange = (e) => {
+  if (e.target.id === "temple") {
+    const id = e.target.value;
+    const link = "/?temple=" + encodeURIComponent(id);
+    if (shopId) return location.assign(link);
+    $("#openShop").href = link;
+    $("#openShop").textContent = previews.has(id)
+      ? "Preview offerings →"
+      : "View offerings →";
+    return;
+  }
   if (e.target.id === "day" && e.target.value) {
     day = e.target.value;
     dashboard().catch(message);

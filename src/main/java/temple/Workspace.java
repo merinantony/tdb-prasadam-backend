@@ -20,7 +20,7 @@ class Workspace implements WebMvcConfigurer {
     Workspace(JdbcTemplate db) { this.db = db; }
 
     record Login(@NotBlank @Email @Size(max=254) String email,
-                 @NotBlank @Size(min=10,max=128) String password, String name) {}
+                 @NotBlank @Size(min=10,max=128) String password, String name, boolean listed) {}
     record Account(long id, String name) {}
 
     @PostMapping("/session")
@@ -33,8 +33,8 @@ class Workspace implements WebMvcConfigurer {
                 long id = java.util.concurrent.ThreadLocalRandom.current().nextLong(100000000000L,900000000000L);
                 if (db.queryForObject("select exists(select 1 from items where temple=? union all select 1 from orders where temple=?)",Boolean.class,id,id))
                     throw new ResponseStatusException(CONFLICT,"Retry registration");
-                db.update("insert into workspaces(id,name,email,password_hash) values(?,?,?,?)",id,
-                        input.name.strip(),email,encoder.encode(input.password));
+                db.update("insert into workspaces(id,name,email,password_hash,listed) values(?,?,?,?,?)",id,
+                        input.name.strip(),email,encoder.encode(input.password),input.listed);
             } catch (org.springframework.dao.DuplicateKeyException e) {
                 throw new ResponseStatusException(CONFLICT,"Email already registered");
             }
@@ -56,6 +56,18 @@ class Workspace implements WebMvcConfigurer {
 
     @DeleteMapping("/session")
     void logout(HttpServletRequest request) { request.getSession().invalidate(); }
+
+    @GetMapping("/public")
+    List<Account> directory() {
+        return db.query("select id,name from workspaces where listed order by name,id",
+                (rs,n)->new Account(rs.getLong(1),rs.getString(2)));
+    }
+
+    @Override public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        registry.addResourceHandler("/images/**").addResourceLocations("classpath:/static/images/")
+                .setCacheControl(org.springframework.http.CacheControl.maxAge(java.time.Duration.ofDays(365))
+                        .cachePublic().immutable());
+    }
 
     @GetMapping("/public/{id}")
     Account publicTemple(@PathVariable long id) {
@@ -84,6 +96,6 @@ class Workspace implements WebMvcConfigurer {
                     throw new ResponseStatusException(FORBIDDEN,"Sign in to this temple");
                 return true;
             }
-        });
+        }).excludePathPatterns("/images/**");
     }
 }
