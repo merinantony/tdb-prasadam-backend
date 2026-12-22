@@ -93,4 +93,35 @@ class ApiTest {
             pool.shutdownNow();
         }
     }
+
+    @Autowired org.springframework.jdbc.core.JdbcTemplate db;
+
+    @Test void cancelAndReconcile() {
+        int id=limited();
+        var first=http.postForObject(base+"orders",order(new Api.Line(id,5)),Map.class);
+        String cancel=base+"orders/"+first.get("id")+"/cancel";
+        for(int i=0;i<2;i++)
+            assertEquals("CANCELLED",http.postForObject(cancel,null,Map.class).get("status"));
+        assertEquals(0,http.getForObject(base+"collection?date="+LocalDate.now(Api.IST),Map.class).get("total_paise"));
+        var second=http.postForObject(base+"orders",order(new Api.Line(id,5),
+                new Api.Line(item("Rice",123,true),2)),Map.class);
+        db.update("update orders set placed_at=? where id=?",
+                java.time.OffsetDateTime.parse("2026-01-01T18:45:00Z"),second.get("id"));
+        var report=http.getForObject(base+"collection?date=2026-01-02",Map.class);
+        assertEquals(771,report.get("total_paise"));
+        var rows=(List<?>)report.get("items");
+        assertEquals(2,rows.size());
+        assertEquals(5,((Map<?,?>)rows.get(0)).get("quantity"));
+        assertEquals(771,rows.stream().mapToInt(r->(int)((Map<?,?>)r).get("total_paise")).sum());
+        assertEquals(0,http.getForObject(base+"collection?date=2026-01-01",Map.class).get("total_paise"));
+    }
+
+    @Test void searchIndexes() {
+        for (String filter : List.of("phone='9876543210'", "status='CONFIRMED'",
+                "collection_date=date '2030-01-01'")) {
+            String plan=db.queryForObject("explain select * from orders where temple=1 and "+
+                    filter+" order by placed_at,id limit 20",String.class);
+            assertTrue(plan.toLowerCase(Locale.ROOT).contains("orders_search_"),plan);
+        }
+    }
 }

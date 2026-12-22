@@ -121,5 +121,25 @@ class Api {
         args.add((page-1L)*size);
         return db.queryForList(sql+" order by placed_at,id limit ? offset ?",args.toArray());
     }
-}
 
+    @Transactional
+    @PostMapping("/orders/{id}/cancel")
+    Map<String,Object> cancel(@PathVariable long temple, @PathVariable UUID id) {
+        db.update("update orders set status='CANCELLED' where temple=? and id=?",temple,id);
+        return get(temple,id);
+    }
+
+    @GetMapping("/collection")
+    Map<String,Object> report(@PathVariable long temple, @RequestParam LocalDate date) {
+        var items = db.queryForList("""
+                select item_id, sum(quantity) as quantity, sum(quantity*price_paise) as total_paise
+                from orders o join lines l on l.order_id=o.id
+                where temple=? and status='CONFIRMED' and placed_at>=? and placed_at<?
+                group by item_id order by item_id
+                """,temple,date.atStartOfDay(IST).toOffsetDateTime(),
+                date.plusDays(1).atStartOfDay(IST).toOffsetDateTime());
+        var total = items.stream().map(row -> new java.math.BigDecimal(row.get("total_paise").toString()))
+                .reduce(java.math.BigDecimal.ZERO,java.math.BigDecimal::add);
+        return Map.of("items",items,"total_paise",total);
+    }
+}
