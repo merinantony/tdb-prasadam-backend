@@ -2,6 +2,7 @@ package temple;
 
 import java.time.LocalDate;
 import java.util.*;
+import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,7 +17,7 @@ class ApiTest {
     LocalDate date = LocalDate.now(Api.IST).plusDays(1);
 
     int item(String name, int price, boolean active) {
-        return (int)http.postForObject(base+"items",new Api.Item(name,price,active),Map.class).get("id");
+        return (int)http.postForObject(base+"items",new Api.Item(name,price,active,null),Map.class).get("id");
     }
 
     Api.Order order(Api.Line... lines) {
@@ -56,3 +57,4 @@ class ApiTest {
         assertTrue(expected.isEmpty());
     }
 }
+

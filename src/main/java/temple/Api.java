@@ -19,7 +19,7 @@ class Api {
     Api(JdbcTemplate db) { this.db = db; }
 
     record Item(@NotBlank @Size(max=100) String name,
-                @Positive @Max(100000000) long pricePaise, @NotNull Boolean active) {}
+                @Positive @Max(100000000) long pricePaise, @NotNull Boolean active, @PositiveOrZero Integer dailyLimit) {}
     record Line(@Positive long itemId, @Positive @Max(10000) int quantity) {}
     record Order(@NotBlank @Size(max=100) String name,
                  @NotNull @Pattern(regexp="[0-9]{10}") String phone,
@@ -29,8 +29,8 @@ class Api {
 
     @PostMapping("/items")
     Map<String,Object> create(@PathVariable long temple, @Valid @RequestBody Item i) {
-        return db.queryForMap("select * from final table(insert into items(temple,name,price_paise,active) values(?,?,?,?))",
-                temple,i.name,i.pricePaise,i.active);
+        return db.queryForMap("select * from final table(insert into items(temple,name,price_paise,active,daily_limit) values(?,?,?,?,?))",
+                temple,i.name,i.pricePaise,i.active,i.dailyLimit);
     }
 
     @GetMapping("/items")
@@ -40,8 +40,8 @@ class Api {
 
     @PutMapping("/items/{id}")
     void update(@PathVariable long temple, @PathVariable long id, @Valid @RequestBody Item i) {
-        if (db.update("update items set name=?,price_paise=?,active=? where temple=? and id=?",
-                i.name,i.pricePaise,i.active,temple,id)==0)
+        if (db.update("update items set name=?,price_paise=?,active=?,daily_limit=? where temple=? and id=?",
+                i.name,i.pricePaise,i.active,i.dailyLimit,temple,id)==0)
             throw new ResponseStatusException(NOT_FOUND,"Item not found");
     }
 
@@ -56,12 +56,21 @@ class Api {
                 id,temple,o.name,o.phone,o.counter,o.collectionDate,now.toOffsetDateTime());
         long total = 0;
         Set<Long> seen = new HashSet<>();
-        for (Line line : o.lines) {
+        for (Line line : o.lines.stream().sorted(Comparator.comparingLong(Line::itemId)).toList()) {
             if (!seen.add(line.itemId))
                 throw new ResponseStatusException(BAD_REQUEST,"Duplicate item");
-            var rows = db.queryForList("select * from items where temple=? and id=? and active",temple,line.itemId);
+            var rows = db.queryForList("select * from items where temple=? and id=? and active for update",temple,line.itemId);
             if (rows.isEmpty())
                 throw new ResponseStatusException(BAD_REQUEST,"Unknown or inactive item");
+            Integer limit = (Integer) rows.get(0).get("daily_limit");
+            if (limit != null) {
+                long used = db.queryForObject("""
+                        select coalesce(sum(l.quantity),0) from lines l join orders o on o.id=l.order_id
+                        where l.item_id=? and o.collection_date=? and o.status='CONFIRMED'
+                        """,Long.class,line.itemId,o.collectionDate);
+                if (used + line.quantity > limit)
+                    throw new ResponseStatusException(CONFLICT,"Daily limit exceeded");
+            }
             long price = (long) rows.get(0).get("price_paise");
             total += price * line.quantity;
             db.update("insert into lines values(?,?,?,?)",id,line.itemId,line.quantity,price);
@@ -112,3 +121,4 @@ class Api {
         return db.queryForList(sql+" order by placed_at,id limit ? offset ?",args.toArray());
     }
 }
+
