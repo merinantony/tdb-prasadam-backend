@@ -73,7 +73,15 @@ function picker() {
     id,
     name: name + " · Preview",
   }));
-  options.unshift(...directory.slice().sort((a,b)=>Number(b.name.toLowerCase()==="sabarimala")-Number(a.name.toLowerCase()==="sabarimala")));
+  options.unshift(
+    ...directory
+      .slice()
+      .sort(
+        (a, b) =>
+          Number(b.name.toLowerCase() === "sabarimala") -
+          Number(a.name.toLowerCase() === "sabarimala"),
+      ),
+  );
   if (shopId && !options.some((x) => String(x.id) === shopId))
     options.push(account);
   return `<label class="picker">Choose temple<select id="temple">${options.map((o) => `<option value="${o.id}" ${String(o.id) === (shopId || "demo") ? "selected" : ""}>${esc(o.name)}${o.locality ? " · " + esc(o.locality) : ""}</option>`).join("")}</select></label>`;
@@ -130,7 +138,9 @@ async function start() {
   account = viewer;
   if (!account.id) {
     directory = await api("/public");
-    landing(); $("#temple").dispatchEvent(new Event("change",{bubbles:true}));return;
+    landing();
+    $("#temple").dispatchEvent(new Event("change", { bubbles: true }));
+    return;
   }
   base = "/temples/" + account.id;
   portalNav();
@@ -158,8 +168,7 @@ async function dashboard() {
     content.innerHTML = `<div class="row"><h2>Offerings</h2><button class="primary" data-do="edit">+ Add offering</button></div><div class="grid">${items.map((i) => `<div class="panel"><span class="tag ${i.active ? "" : "muted"}">${i.active ? "Active" : "Inactive"}</span><h3>${esc(i.name)}</h3><p>${money(i.price_paise)} · ${i.daily_limit ?? "Unlimited"} per day</p><button data-do="edit" data-id="${i.id}">Edit</button> <button class="warn" data-do="delete" data-id="${i.id}">Delete</button></div>`).join("") || "<p>Add your first offering to open pre-orders.</p>"}</div>`;
   } else if (tab === "Collections") {
     const r = await api(base + "/collection?date=" + day);
-    items = await api(base + "/items");
-    content.innerHTML = `<div class="row"><h2>Daily collections</h2><label>Placement date (IST)<input id="day" type="date" value="${day}"></label></div><div class="panel summary"><small>Confirmed sales</small><div class="amount">${money(r.total_paise)}</div></div><div class="panel">${r.items.map((l) => `<div class="row line"><b>${esc(items.find((i) => i.id === l.item_id)?.name)}</b><span>${l.quantity} units</span>${money(l.total_paise)}</div>`).join("") || "No confirmed sales on this date."}</div>`;
+    content.innerHTML = `<div class="row"><h2>Daily collections</h2><label>Placement date (IST)<input id="day" type="date" value="${day}"></label></div><div class="panel summary"><small>Confirmed order value · includes unpaid bookings</small><div class="amount">${money(r.total_paise)}</div></div><div class="panel">${r.items.map((l) => `<div class="row line"><b>${esc(l.item_name)}</b><span>${l.quantity} units</span>${money(l.total_paise)}</div>`).join("") || "No confirmed sales on this date."}</div>`;
   } else {
     const rows = await api(
       base + "/orders?" + new URLSearchParams({ ...filters, page, size: 10 }),
@@ -243,6 +252,8 @@ async function action(op, id) {
           field("Verified payee UPI ID", "upi", "text", "required") +
           '<button class="primary wide">Save</button></form>',
       );
+    case "inspect":
+      return verify(id);
     case "verify":
       return checkToken();
     case "pay":
@@ -306,7 +317,7 @@ async function action(op, id) {
       items = await api(base + "/items");
       return popup(
         "Order details",
-        `<small>${id}</small><p>${esc(o.name)} · ${o.phone}<br>${esc(o.counter)} · ${o.collection_date}</p>${o.lines.map((l) => `<div class="row line">${esc(items.find((i) => i.id === l.item_id)?.name)} × ${l.quantity}<b>${money(l.price_paise * l.quantity)}</b></div>`).join("")}<b>Total ${money(o.total_paise)}</b>${o.status === "CONFIRMED" ? `<button class="wide warn" data-do="cancel" data-id="${id}">Cancel order</button>` : " · Cancelled"}`,
+        `<small>${id}</small><p>${esc(o.name)} · ${o.phone}</p>${dates(o)}<button class="wide" data-do="inspect" data-id="${o.token}">Token #${o.token} · ${o.payment}</button>${o.lines.map((l) => `<div class="row line">${esc(l.item_name)} × ${l.quantity}<b>${money(l.price_paise * l.quantity)}</b></div>`).join("")}<b>Total ${money(o.total_paise)}</b>${o.collected ? " · Collected" : o.status === "CONFIRMED" ? `<button class="wide warn" data-do="cancel" data-id="${id}">Cancel order</button>` : " · Cancelled"}`,
       );
     }
     case "cancel":

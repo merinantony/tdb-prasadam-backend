@@ -110,7 +110,7 @@ class Api {
         var rows = db.queryForList("select * from orders where temple=? and id=?",temple,id);
         if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND,"Order not found");
         var result = rows.get(0);
-        result.put("lines",db.queryForList("select * from lines where order_id=? order by item_id",id));
+        result.put("lines",db.queryForList("select l.*,i.name as item_name from lines l join items i on i.id=l.item_id where order_id=? order by item_id",id));
         return result;
     }
 
@@ -157,15 +157,16 @@ class Api {
             throw new ResponseStatusException(CONFLICT,"Parcel already dispatched");
         db.update("update parcels set stage='CANCELLED' where temple=? and order_id=?",temple,id);
         db.update("update orders set status='CANCELLED' where temple=? and id=?",temple,id);
+        if(!locked.isEmpty() && !"CANCELLED".equals(locked.get(0).get("status")))portal.log(temple,"CANCEL",id.toString());
         return get(temple,id);
     }
 
     @GetMapping("/collection")
     Map<String,Object> report(@PathVariable long temple, @RequestParam LocalDate date) {
         var items = db.queryForList("""
-                select item_id, sum(quantity) as quantity, sum(quantity*price_paise) as total_paise
-                from orders o join lines l on l.order_id=o.id
-                where temple=? and status='CONFIRMED' and placed_at>=? and placed_at<?
+                select item_id,max(i.name) as item_name, sum(quantity) as quantity, sum(quantity*l.price_paise) as total_paise
+                from orders o join lines l on l.order_id=o.id join items i on i.id=l.item_id
+                where o.temple=? and status='CONFIRMED' and placed_at>=? and placed_at<?
                 group by item_id order by item_id
                 """,temple,date.atStartOfDay(IST).toOffsetDateTime(),
                 date.plusDays(1).atStartOfDay(IST).toOffsetDateTime());

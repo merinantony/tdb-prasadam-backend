@@ -102,12 +102,12 @@ async function verify(code) {
     token = parts.at(-1);
   if (!/^\d+$/.test(token)) throw Error("Invalid token");
   const o = await api(base + "/tokens/" + token);
-  if (parts.length > 1 && parts[0] !== o.id)
+  if (parts.length > 2 || (parts.length > 1 && parts[0] !== o.id))
     throw Error("QR does not match this order");
   const paid = o.payment === "PAID";
   popup(
     "Token #" + token,
-    `<b>${esc(o.name)}</b><p>${o.id}</p>${dates(o)}
+    `<b>${esc(o.name)}</b><p>${o.id}</p>${dates(o)}${o.lines.map((l) => `<div class="row line">${esc(l.item_name)} × ${l.quantity}</div>`).join("")}
  <h3>${money(o.total_paise)} · ${o.payment}</h3><p>${esc(o.payment_ref)}</p>
  ${o.status === "CONFIRMED" && !o.collected && o.payment !== "PREPAY" ? `<button class="primary wide" data-do="${paid ? "collect" : "pay"}" data-id="${token}/${o.id}">${paid ? "Confirm handover" : "Confirm funds received"}</button>` : ""}`,
   );
