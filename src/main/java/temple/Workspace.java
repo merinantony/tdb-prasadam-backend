@@ -20,29 +20,72 @@ class Workspace implements WebMvcConfigurer {
     Workspace(JdbcTemplate db) { this.db = db; }
 
     record Login(@NotBlank @Email @Size(max=254) String email,
-                 @NotBlank @Size(min=10,max=128) String password, String name, boolean listed) {}
-    record Account(long id, String name) {}
+                 @NotBlank @Size(min=10,max=128) String password, String name,
+                 boolean listed, String staffName, String locality) {}
+    record Account(long id, String name, String staffName, String locality) {}
+    record Temple(long id, String name, String locality) {}
+
+    private String required(String value,String field){
+        if(value==null || value.isBlank() || value.length()>100)
+            throw new ResponseStatusException(BAD_REQUEST,"Enter a valid "+field);
+        return value.strip().replaceAll("(?U)\\s+"," ");
+    }
+
+    private String templeKey(String name,String locality){
+        String normalized=name.toLowerCase(Locale.ROOT);
+        return normalized.length()+":"+normalized+locality.toLowerCase(Locale.ROOT);
+    }
+
+    record Profile(String staffName,String locality) {}
+
+    @PostMapping("/profile")
+    Account complete(@RequestBody Profile input,HttpServletRequest request){
+        if(!(current(request) instanceof Account a))
+            throw new ResponseStatusException(FORBIDDEN,"Sign in required");
+        String staff=required(input.staffName,"staff name");
+        String locality=required(input.locality,"temple locality");
+        try {
+            if(db.update("update workspaces set staff_name=?,locality=?,temple_key=? where id=? and temple_key is null",
+                    staff,locality,templeKey(required(a.name,"temple name"),locality),a.id)!=1)
+                throw new ResponseStatusException(CONFLICT,"Profile already completed");
+        } catch(org.springframework.dao.DuplicateKeyException ex){
+            throw new ResponseStatusException(CONFLICT,"Temple already registered in this locality");
+        }
+        var account=new Account(a.id,a.name,staff,locality);
+        request.getSession().setAttribute("account",account);
+        return account;
+    }
+
+    @PostMapping("/registrations")
+    Temple register(@Valid @RequestBody Login input) {
+        String name=required(input.name,"temple name");
+        String staff=required(input.staffName,"staff name");
+        String locality=required(input.locality,"temple locality");
+        String key=templeKey(name,locality);
+        long id=java.util.concurrent.ThreadLocalRandom.current().nextLong(100000000000L,900000000000L);
+        if (db.queryForObject("select exists(select 1 from items where temple=? union all select 1 from orders where temple=?)",Boolean.class,id,id))
+            throw new ResponseStatusException(CONFLICT,"Retry registration");
+        try {
+            db.update("""
+                insert into workspaces(id,name,email,password_hash,listed,staff_name,locality,temple_key)
+                values(?,?,?,?,?,?,?,?)
+                """,id,name,input.email.toLowerCase(Locale.ROOT),encoder.encode(input.password),
+                input.listed,staff,locality,key);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            throw new ResponseStatusException(CONFLICT,"This temple and locality or staff email is already registered");
+        }
+        return new Temple(id,name,locality);
+    }
 
     @PostMapping("/session")
     Account login(@Valid @RequestBody Login input, HttpServletRequest request) {
         String email = input.email.toLowerCase(Locale.ROOT);
-        if (input.name != null) {
-            if (input.name.isBlank() || input.name.length()>100)
-                throw new ResponseStatusException(BAD_REQUEST,"Enter a temple name");
-            try {
-                long id = java.util.concurrent.ThreadLocalRandom.current().nextLong(100000000000L,900000000000L);
-                if (db.queryForObject("select exists(select 1 from items where temple=? union all select 1 from orders where temple=?)",Boolean.class,id,id))
-                    throw new ResponseStatusException(CONFLICT,"Retry registration");
-                db.update("insert into workspaces(id,name,email,password_hash,listed) values(?,?,?,?,?)",id,
-                        input.name.strip(),email,encoder.encode(input.password),input.listed);
-            } catch (org.springframework.dao.DuplicateKeyException e) {
-                throw new ResponseStatusException(CONFLICT,"Email already registered");
-            }
-        }
+        if (input.name != null) register(input);
         var rows=db.queryForList("select * from workspaces where email=?",email);
         if (rows.isEmpty() || !encoder.matches(input.password,(String)rows.get(0).get("password_hash")))
             throw new ResponseStatusException(UNAUTHORIZED,"Invalid email or password");
-        var account=new Account((long)rows.get(0).get("id"),(String)rows.get(0).get("name"));
+        var account=new Account((long)rows.get(0).get("id"),(String)rows.get(0).get("name"),
+                (String)rows.get(0).get("staff_name"),(String)rows.get(0).get("locality"));
         request.getSession().invalidate();
         request.getSession().setAttribute("account",account);
         return account;
@@ -58,9 +101,9 @@ class Workspace implements WebMvcConfigurer {
     void logout(HttpServletRequest request) { request.getSession().invalidate(); }
 
     @GetMapping("/public")
-    List<Account> directory() {
-        return db.query("select id,name from workspaces where listed order by name,id",
-                (rs,n)->new Account(rs.getLong(1),rs.getString(2)));
+    List<Temple> directory() {
+        return db.query("select id,name,locality from workspaces where listed order by name,id",
+                (rs,n)->new Temple(rs.getLong(1),rs.getString(2),rs.getString(3)));
     }
 
     @Override public void addResourceHandlers(ResourceHandlerRegistry registry) {
@@ -70,9 +113,9 @@ class Workspace implements WebMvcConfigurer {
     }
 
     @GetMapping("/public/{id}")
-    Account publicTemple(@PathVariable long id) {
-        return db.query("select name from workspaces where id=?",
-                (rs,n)->new Account(id,rs.getString(1)),id).stream().findFirst()
+    Temple publicTemple(@PathVariable long id) {
+        return db.query("select name,locality from workspaces where id=?",
+                (rs,n)->new Temple(id,rs.getString(1),rs.getString(2)),id).stream().findFirst()
                 .orElseThrow(()->new ResponseStatusException(NOT_FOUND,"Temple not found"));
     }
 

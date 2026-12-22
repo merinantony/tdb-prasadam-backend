@@ -303,10 +303,17 @@ function render() {
         field("duty", "Duty", ["INSPECTOR", "VOLUNTEER", "REVOKE"]),
     );
     list =
-      "<h3>Your account ID: " +
+      `<a class="btn primary" href="/?addTemple=1">+ Add staff &amp; temple</a><h3>${esc(user.staffName || "Primary staff")} · ${esc(user.name)}</h3><h3>Your account ID: ` +
       user.id +
       "</h3><p>Staff register separately and provide their account ID. Verify it with them before granting access.</p>" +
-      (data.team || []).map((x) => entry(x.member, esc(x.duty))).join("") +
+      (data.team || [])
+        .map((x) =>
+          entry(
+            (x.staff_name || "Staff") + " · " + x.member,
+            esc([x.name, x.locality, x.duty].filter(Boolean).join(" · ")),
+          ),
+        )
+        .join("") +
       "<h3>Your field assignments</h3>" +
       (user.assignments || [])
         .map((a) =>

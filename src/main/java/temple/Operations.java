@@ -80,7 +80,7 @@ class Operations {
                     where j.temple=? and j.kind in ('GRIEVANCE','INSPECTION') and coalesce(f.state,'OPEN')<>'CLOSED'
                     order by j.seq desc
                     """,temple)),
-            "team",db.queryForList("select member,duty from team where temple=?",temple),
+            "team",db.queryForList("select member,duty,staff_name,name,locality from team join workspaces on member=id where temple=?",temple),
             "zones",zones(temple));
     }
 

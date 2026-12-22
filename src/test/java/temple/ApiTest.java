@@ -19,7 +19,7 @@ class ApiTest {
             request.getHeaders().set("X-Prasadam","1");
             return next.execute(request,body);
         }));
-        var response=http.postForEntity("/session",Map.of("name","Test","email",UUID.randomUUID()+"@example.com","password","sample-password"),Map.class);
+        var response=http.postForEntity("/session",Map.of("name","Test","staffName","Anu","locality",UUID.randomUUID().toString(),"email",UUID.randomUUID()+"@example.com","password","sample-password"),Map.class);
         base="/temples/"+response.getBody().get("id")+"/";
         String cookie=response.getHeaders().getFirst("Set-Cookie").split(";")[0];
         http.getRestTemplate().setInterceptors(List.of((request,body,next)->{
@@ -224,5 +224,25 @@ class ApiTest {
         op("TEAM",200,"duty","REVOKE","member",member);
         http.getRestTemplate().setInterceptors(List.of(staff));
         assertEquals(403,http.getForEntity(path,Map.class).getStatusCode().value());
+    }
+    @Test void oneStaffPerTemple(){
+        var form=new HashMap<>(Map.of("name","Hill Temple","locality","North","staffName","Anu",
+                "email","north@example.org","password","test-password"));
+        var first=http.postForEntity("/registrations",form,Map.class);
+        assertEquals(200,first.getStatusCode().value());
+        assertFalse(first.getBody().containsKey("staffName"));
+        form.put("email","south@example.org");
+        form.put("name","  hill   TEMPLE ");
+        form.put("locality","NORTH");
+        assertEquals(409,http.postForEntity("/registrations",form,Map.class).getStatusCode().value());
+        form.put("locality","South");
+        var second=http.postForEntity("/registrations",form,Map.class);
+        assertEquals(200,second.getStatusCode().value());
+        assertNotEquals(first.getBody().get("id"),second.getBody().get("id"));
+        assertEquals(base,"/temples/"+http.getForObject("/session",Map.class).get("id")+"/");
+        db.update("update workspaces set staff_name=null,locality=null,temple_key=null where id=?",Long.parseLong(base.split("/")[2]));
+        var profile=Map.of("staffName","Anu","locality","West");
+        assertEquals(200,http.postForEntity("/profile",profile,Map.class).getStatusCode().value());
+        assertEquals(409,http.postForEntity("/profile",profile,Map.class).getStatusCode().value());
     }
 }

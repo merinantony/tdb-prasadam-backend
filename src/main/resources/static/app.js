@@ -72,15 +72,24 @@ function picker() {
   options.push(...directory);
   if (shopId && !options.some((x) => String(x.id) === shopId))
     options.push(account);
-  return `<label class="picker">Choose temple<select id="temple">${options.map((o) => `<option value="${o.id}" ${String(o.id) === (shopId || "demo") ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></label>`;
+  return `<label class="picker">Choose temple<select id="temple">${options.map((o) => `<option value="${o.id}" ${String(o.id) === (shopId || "demo") ? "selected" : ""}>${esc(o.name)}${o.locality ? " · " + esc(o.locality) : ""}</option>`).join("")}</select></label>`;
 }
-function auth(join) {
+function auth(join, separate = false) {
   popup(
-    join ? "Register temple" : "Welcome back",
-    `<form id="auth">${join ? field("Temple name", "name", "text", 'required maxlength="100"') : ""}
+    join ? "Add staff & temple" : "Welcome back",
+    `<form id="auth" data-separate="${separate}">
+${join ? field("Staff full name", "staffName", "text", 'required maxlength="100"') : ""}
  ${field("Staff email", "email", "email", "required")}${field("Password · 10+ characters", "password", "password", 'required minlength="10" maxlength="128"')}
+ ${
+   join
+     ? `<fieldset><legend>Add temple</legend>
+ ${field("Temple name", "name", "text", 'required maxlength="100"')}
+ ${field("Locality and district", "locality", "text", 'required maxlength="100" placeholder="Pamba, Pathanamthitta"')}
+ <small>One primary staff account per temple. Use a separate email for each account.</small></fieldset>`
+     : ""
+ }
  ${join ? '<label class="actions"><input type="checkbox" name="listed" style="width:auto"> List this temple in the public dropdown</label>' : ""}
- <button class="primary wide">${join ? "Create workspace" : "Sign in"}</button></form>
+ <button class="primary wide">${join ? "Create staff & temple" : "Sign in"}</button></form>
  <button class="plain wide" data-do="${join ? "login" : "join"}">${join ? "Already registered? Sign in" : "Register a new temple"}</button>`,
   );
 }
@@ -114,13 +123,18 @@ async function start() {
   nav.innerHTML =
     '<a class="btn" href="/ops.html">Operations</a><button data-do="share">Share order link</button><button data-do="logout" class="plain">Sign out</button>';
   await dashboard();
+  if (new URLSearchParams(location.search).has("addTemple")) auth(true, true);
 }
 function title(sub) {
   return `<div class="top"><span class="eyebrow">${sub}</span><h1>${esc(account.name)}</h1></div>`;
 }
 async function dashboard() {
   main.innerHTML =
+    (!account.staffName
+      ? '<button data-do="profile">Complete staff details</button>'
+      : "") +
     title("Temple workspace") +
+    `<p>${esc(account.staffName || "Primary staff")} · ${esc(account.locality || "Locality pending")} · ID ${account.id}</p>` +
     `<nav class="tabs">${["Orders", "Offerings", "Collections"].map((x) => `<button data-do="tab" data-id="${x}" class="plain ${tab === x ? "selected" : ""}">${x}</button>`).join("")}</nav><section id="content">Loading…</section>`;
   const content = $("#content");
   if (tab === "Offerings") {
@@ -179,6 +193,11 @@ async function action(op, id) {
   switch (op) {
     case "close":
       return modal.close();
+    case "profile":
+      return popup(
+        "Complete staff details",
+        `<form id="profile"><p>${esc(account.name)}</p>${field("Staff full name", "staffName", "text", "required maxlength=100")}${field("Locality and district", "locality", "text", "required maxlength=100")}<button class="primary wide">Save</button></form>`,
+      );
     case "join":
     case "login":
       return auth(op === "join");
@@ -238,8 +257,22 @@ async function action(op, id) {
 }
 async function submit(form) {
   const data = Object.fromEntries(new FormData(form));
+  if (form.id === "profile") {
+    await api("/profile", data);
+    location.assign("/");
+    return;
+  }
   if (form.id === "auth") {
     data.listed = !!data.listed;
+    if (form.dataset.separate === "true") {
+      const created = await api("/registrations", data);
+      popup(
+        "Temple added",
+        `<p>${esc(created.name)} · ${esc(created.locality)}</p><p>Staff: ${esc(data.staffName)}<br>Account ID: ${created.id}</p><p>Your current session is unchanged. The new staff member can sign in with their own email.</p><button class="primary wide" data-do="close">Done</button>`,
+      );
+      history.replaceState(null, "", "/");
+      return;
+    }
     await api("/session", data);
     location.assign("/");
   } else if (form.id === "item") {
