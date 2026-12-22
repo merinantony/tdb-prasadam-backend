@@ -56,5 +56,41 @@ class ApiTest {
         }
         assertTrue(expected.isEmpty());
     }
-}
 
+    int limited() {
+        return (int)http.postForObject(base+"items",new Api.Item("Appam",105,true,5),Map.class).get("id");
+    }
+
+    int place(int id,int qty) {
+        return http.postForEntity(base+"orders",order(new Api.Line(id,qty)),Map.class).getStatusCode().value();
+    }
+
+    @Test void boundary() {
+        int id=limited();
+        assertEquals(200,place(id,4));
+        assertEquals(409,place(id,2));
+        assertEquals(200,place(id,1));
+    }
+
+    @Test void simultaneous() throws Exception {
+        int id=limited();
+        var pool=Executors.newFixedThreadPool(20);
+        var gate=new CyclicBarrier(20);
+        try {
+            List<Future<Integer>> results=new ArrayList<>();
+            for(int i=0;i<20;i++) results.add(pool.submit(()->{
+                gate.await(10,TimeUnit.SECONDS);
+                return place(id,1);
+            }));
+            int accepted=0;
+            for(var result:results) {
+                int code=result.get(30,TimeUnit.SECONDS);
+                if(code==200) accepted++;
+                else assertEquals(409,code);
+            }
+            assertEquals(5,accepted);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+}
