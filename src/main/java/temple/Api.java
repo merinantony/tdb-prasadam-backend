@@ -78,4 +78,35 @@ class Api {
         result.put("lines",db.queryForList("select * from lines where order_id=? order by item_id",id));
         return result;
     }
+
+    enum Status { CONFIRMED, CANCELLED }
+
+    @GetMapping("/orders")
+    List<Map<String,Object>> search(@PathVariable long temple,
+            @RequestParam(required=false) LocalDate collectionDate,
+            @RequestParam(required=false) Status status,
+            @RequestParam(required=false) String phone,
+            @RequestParam(defaultValue="1") int page,
+            @RequestParam(defaultValue="20") int size) {
+        if (page < 1 || size < 1 || size > 100)
+            throw new ResponseStatusException(BAD_REQUEST,"Use page >= 1 and size 1 to 100");
+        String sql = "select * from orders where temple=?";
+        List<Object> args = new ArrayList<>();
+        args.add(temple);
+        if (collectionDate != null) {
+            sql += " and collection_date=?";
+            args.add(collectionDate);
+        }
+        if (status != null) {
+            sql += " and status=?";
+            args.add(status.name());
+        }
+        if (phone != null) {
+            sql += " and phone=?";
+            args.add(phone);
+        }
+        args.add(size);
+        args.add((page-1L)*size);
+        return db.queryForList(sql+" order by placed_at,id limit ? offset ?",args.toArray());
+    }
 }
